@@ -31,9 +31,20 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build --pull -t tandoor:audit .
+      - name: Check Django and the PyTubeFix Node runtime
+        run: |
+          docker run --rm --network none --entrypoint /opt/recipes/venv/bin/python tandoor:audit manage.py check
+          docker run --rm --network none --entrypoint /opt/recipes/venv/bin/python tandoor:audit -c '
+          import subprocess
+          from pytubefix.sig_nsig.node_runner import NodeRunner
+          subprocess.run([NodeRunner._node_path(), "-e", "process.exit(0)"], check=True)'
       - name: Audit installed Python packages
         run: |
-          docker run --rm --network none --entrypoint /opt/recipes/venv/bin/python tandoor:audit -m pip freeze --all > installed.txt
+          docker run --rm --network none --entrypoint /opt/recipes/venv/bin/python tandoor:audit -c '
+          from importlib.metadata import distributions
+          for dist in distributions():
+              print(dist.name, dist.version, sep="==")' > installed.txt
+          grep -qi '^django==' installed.txt
           pipx run --spec pip-audit==2.10.1 pip-audit --disable-pip --no-deps -r installed.txt
       - name: Scan image for high and critical vulnerabilities
         if: success() || failure()
