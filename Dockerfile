@@ -13,7 +13,8 @@ RUN cd vue3 && npm run build
 FROM python:3.14-alpine3.24
 
 #Install all dependencies.
-RUN apk add --no-cache postgresql-libs postgresql-client gettext zlib libjpeg libwebp libxml2-dev libxslt-dev openldap git libgcc libstdc++ nginx tini envsubst nodejs npm
+RUN apk upgrade --no-cache && \
+    apk add --no-cache postgresql-libs postgresql-client gettext zlib libjpeg libwebp libxml2-dev libxslt-dev openldap git libgcc libstdc++ nginx tini envsubst nodejs npm
 
 #Print all logs without buffering it.
 ENV PYTHONUNBUFFERED=1 \
@@ -33,11 +34,23 @@ RUN sed -i '/# Development/,$d' requirements.txt
 RUN apk add --no-cache --virtual .build-deps gcc musl-dev postgresql-dev zlib-dev jpeg-dev libwebp-dev openssl-dev libffi-dev cargo openldap-dev python3-dev xmlsec-dev xmlsec build-base g++ curl rust && \
     python -m venv venv && \
     /opt/recipes/venv/bin/python -m pip install --upgrade pip && \
-    venv/bin/pip debug -v && \
     venv/bin/pip install wheel==0.48.0 && \
     venv/bin/pip install setuptools_rust==1.13.0 && \
     venv/bin/pip install -r requirements.txt --no-cache-dir &&\
-    apk --purge del .build-deps
+    venv/bin/python -m pip check && \
+    apk --purge del .build-deps && \
+    venv/bin/python -m pip uninstall -y pip && \
+    python -m pip uninstall -y pip
+
+# PyTubeFix resolves Node relative to its Python wheel. Keep that interface
+# but use Alpine's Node and npm instead of shipping a second toolchain.
+RUN wheel_dir="$(venv/bin/python -c 'from nodejs_wheel.executable import ROOT_DIR; print(ROOT_DIR)')" && \
+    test -f "$wheel_dir/bin/node" && \
+    rm -rf "$wheel_dir/lib/node_modules" "$wheel_dir/bin" && \
+    mkdir "$wheel_dir/bin" && \
+    for tool in node npm npx; do \
+        test -x "/usr/bin/$tool" && ln -s "/usr/bin/$tool" "$wheel_dir/bin/$tool" || exit 1; \
+    done
 
 #Copy project and execute it.
 COPY . ./
