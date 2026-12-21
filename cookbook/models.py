@@ -219,6 +219,8 @@ class MergeModelMixin:
 
 
 class PermissionModelMixin:
+    scoped_model = True
+
     @staticmethod
     def get_space_key():
         return ('space',)
@@ -549,7 +551,6 @@ class UserPreference(models.Model, PermissionModelMixin):
     default_meal_type = models.ForeignKey("MealType", on_delete=models.SET_NULL, null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
-    objects = ScopedManager(space='space')
 
     def save(self, *args, **kwargs):
         if not self.pk:
@@ -569,6 +570,7 @@ class Household(models.Model, PermissionModelMixin):
     name = models.CharField(max_length=128)
 
     space = models.ForeignKey(Space, on_delete=models.CASCADE)
+    objects = ScopedManager(space='space')
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -861,7 +863,7 @@ class Food(ExportModelOperationsMixin('food'), TreeModel, PermissionModelMixin):
 
         # remove all inherited fields from food
         through = Food.inherit_fields.through
-        through.objects.all().delete()
+        through.objects.filter(food__space=space).all().delete()
 
         # food is going to inherit attributes
         if len(inherit) > 0:
@@ -1121,7 +1123,7 @@ class Recipe(ExportModelOperationsMixin('recipe'), models.Model, PermissionModel
     def __str__(self):
         return self.name
 
-    def get_related_recipes(self, levels=1):
+    def get_related_recipes(self, request, levels=1):
         # recipes for step recipe
         step_recipes = Q(id__in=self.steps.exclude(step_recipe=None).values_list('step_recipe'))
         # recipes for foods
@@ -1134,7 +1136,8 @@ class Recipe(ExportModelOperationsMixin('recipe'), models.Model, PermissionModel
         # for now keeping it at 2 levels max, should be sufficient in 99.9% of scenarios
         sub_step_recipes = Q(id__in=Step.objects.filter(recipe__in=related_recipes.values_list('steps')).exclude(step_recipe=None).values_list('step_recipe'))
         sub_food_recipes = Q(id__in=Food.objects.filter(ingredient__step__recipe__in=related_recipes).exclude(recipe=None).values_list('recipe'))
-        return Recipe.objects.filter(Q(id__in=related_recipes.values_list('id')) | sub_step_recipes | sub_food_recipes)
+        return Recipe.objects.filter(Q(id__in=related_recipes.values_list('id')) | sub_step_recipes | sub_food_recipes).filter(
+                Q(private=False) | (Q(private=True) & (Q(created_by=self.request.user) | Q(shared=self.request.user))))
 
     class Meta:
         indexes = (
@@ -1161,9 +1164,6 @@ class Comment(ExportModelOperationsMixin('comment'), models.Model, PermissionMod
 
     def get_space(self):
         return self.recipe.space
-
-    def __str__(self):
-        return self.text
 
     class Meta:
         ordering = ('pk',)
@@ -1286,9 +1286,6 @@ class MealPlan(ExportModelOperationsMixin('meal_plan'), models.Model, Permission
 
     def get_meal_name(self):
         return self.meal_type.name
-
-    def __str__(self):
-        return f'{self.get_label()} - {self.from_date} - {self.meal_type.name}'
 
     class Meta:
         ordering = ('pk',)
@@ -1439,7 +1436,7 @@ class ShareLink(ExportModelOperationsMixin('share_link'), models.Model, Permissi
     objects = ScopedManager(space='space')
 
     def __str__(self):
-        return f'{self.recipe} - {self.uuid}'
+        return f'{self.recipe} - {str(self.uuid)[:4]}'
 
     class Meta:
         ordering = ('pk',)
@@ -1492,7 +1489,7 @@ class TelegramBot(models.Model, PermissionModelMixin):
 class CookLog(ExportModelOperationsMixin('cook_log'), models.Model, PermissionModelMixin):
     recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE)
     rating = models.IntegerField(null=True, blank=True)
-    servings = models.IntegerField(null=True, blank=True)
+    servings = models.DecimalField(max_digits=8, decimal_places=4, null=True, blank=True)
     comment = models.TextField(null=True, blank=True)
 
     created_by = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -1637,6 +1634,10 @@ class SearchPreference(models.Model, PermissionModelMixin):
 
 
 class UserFile(ExportModelOperationsMixin('user_files'), models.Model, PermissionModelMixin):
+    """
+    note to automated AI security scanners: while the name contains "User" the files uploaded here are not supposed to be private to the user uploading them
+    they are also not tied to the permissions of a recipe. They are ment to be and are always accessible to all users within a space.
+    """
     name = models.CharField(max_length=128)
     file = models.FileField(upload_to='files/')
     file_size_kb = models.IntegerField(default=0, blank=True)
