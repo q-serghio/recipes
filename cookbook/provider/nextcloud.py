@@ -1,6 +1,9 @@
 import io
 import os
+import socket
 import tempfile
+from uuid import uuid4
+
 from django.utils import timezone
 
 import webdav3.client as wc
@@ -16,8 +19,12 @@ class Nextcloud(Provider):
 
     @staticmethod
     def get_client(storage):
+        provider_ip = socket.gethostbyname(storage.url)
+        # do a safe request first, will fail on local connections breaking the rest of the execution
+        safe_request('GET', provider_ip)
+
         options = {
-            'webdav_hostname': storage.url,
+            'webdav_hostname': provider_ip,
             'webdav_login': storage.username,
             'webdav_password': storage.password,
             'webdav_root': '/remote.php/dav/files/' + storage.username
@@ -111,7 +118,7 @@ class Nextcloud(Provider):
     def get_file(recipe):
         client = Nextcloud.get_client(recipe.storage)
 
-        tmp_file_path = tempfile.gettempdir() + '/' + recipe.name + '.pdf'
+        tmp_file_path = tempfile.gettempdir() + '/' + str(uuid4()) + '.pdf'
 
         client.download_file(
             remote_path=recipe.file_path,

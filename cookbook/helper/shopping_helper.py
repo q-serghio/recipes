@@ -6,7 +6,7 @@ from django.db.models.functions import Coalesce
 from django.utils.translation import gettext as _
 
 from cookbook.connectors.connector_manager import ActionType, ConnectorManager
-from cookbook.helper.permission_helper import get_household_user_ids
+from cookbook.helper.permission_helper import get_household_user_ids, CustomRecipePermission
 from cookbook.models import Ingredient, MealPlan, Recipe, ShoppingListEntry, ShoppingListRecipe, SupermarketCategoryRelation
 
 
@@ -32,10 +32,17 @@ def shopping_helper(qs, request):
 
 
 class RecipeShoppingEditor():
-    def __init__(self, user, space, **kwargs):
-        self.created_by = user
-        self.space = space
+    def __init__(self, request, user=None, space=None, **kwargs):
+        self.created_by = request.user
+        self.space = request.space
+        self.request = request
         self._kwargs = {**kwargs}
+
+        if user:
+            self.created_by = user
+
+        if space:
+            self.space = space
 
         self.mealplan = self._kwargs.get('mealplan', None)
         if type(self.mealplan) in [int, float]:
@@ -83,12 +90,14 @@ class RecipeShoppingEditor():
 
     def get_recipe_ingredients(self, id, exclude_onhand=False):
         if exclude_onhand:
-            queryset = Ingredient.objects.filter(step__recipe__id=id, food__ignore_shopping=False, space=self.space)
+            queryset = Ingredient.objects.filter(step__recipe__id=id, food__ignore_shopping=False, space=self.space).filter(
+                Q(step__recipeprivate=False) | (Q(step__recipeprivate=True) & (Q(step__recipecreated_by=self.request.user) | Q(step__recipeshared=self.request.user))))
             owner_user_space = self.created_by.userspace_set.filter(space=self.space).first()
             queryset = queryset.exclude(food__onhand_users__id__in=get_household_user_ids(owner_user_space))
             return queryset
         else:
-            return Ingredient.objects.filter(step__recipe__id=id, food__ignore_shopping=False, space=self.space)
+            return Ingredient.objects.filter(step__recipe__id=id, food__ignore_shopping=False, space=self.space).filter(
+                Q(step__recipeprivate=False) | (Q(step__recipeprivate=True) & (Q(step__recipecreated_by=self.request.user) | Q(step__recipeshared=self.request.user))))
 
     @property
     def _include_related(self):
@@ -113,6 +122,10 @@ class RecipeShoppingEditor():
         elif recipe := kwargs.get('recipe', None):
             self.recipe = recipe
 
+        crp = CustomRecipePermission()
+        if not crp.has_object_permission(self.request, None, self.recipe):
+            return False
+
         if not self.servings:
             self.servings = getattr(self.mealplan, 'servings', None) or getattr(self.recipe, 'servings', 1.0)
 
@@ -122,7 +135,7 @@ class RecipeShoppingEditor():
             self._add_ingredients(ingredients=ingredients)
         else:
             if self._include_related:
-                related = self.recipe.get_related_recipes()
+                related = self.recipe.get_related_recipes(self.request)
                 self._add_ingredients(self.get_recipe_ingredients(self.recipe.id, exclude_onhand=exclude_onhand).exclude(food__recipe__in=related))
                 for r in related:
                     self._add_ingredients(self.get_recipe_ingredients(r.id, exclude_onhand=exclude_onhand).exclude(food__recipe__in=related))

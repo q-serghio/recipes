@@ -1,11 +1,11 @@
 import os
 from io import BytesIO
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 
 def rescale_image_jpeg(image_object, base_width=1020):
-    img = Image.open(image_object)
+    img = ImageOps.exif_transpose(Image.open(image_object))
     icc_profile = img.info.get('icc_profile')  # remember color profile to not mess up colors
     width_percent = (base_width / float(img.size[0]))
     height = int((float(img.size[1]) * float(width_percent)))
@@ -18,7 +18,7 @@ def rescale_image_jpeg(image_object, base_width=1020):
 
 
 def rescale_image_png(image_object, base_width=1020):
-    image_object = Image.open(image_object)
+    image_object = ImageOps.exif_transpose(Image.open(image_object))
     wpercent = (base_width / float(image_object.size[0]))
     hsize = int((float(image_object.size[1]) * float(wpercent)))
     img = image_object.resize((base_width, hsize), Image.LANCZOS)
@@ -29,7 +29,7 @@ def rescale_image_png(image_object, base_width=1020):
 
 
 def rescale_image_webp(image_object, base_width=1020):
-    image_object = Image.open(image_object)
+    image_object = ImageOps.exif_transpose(Image.open(image_object))
     wpercent = (base_width / float(image_object.size[0]))
     hsize = int((float(image_object.size[1]) * float(wpercent)))
     img = image_object.resize((base_width, hsize), Image.LANCZOS)
@@ -42,7 +42,7 @@ def rescale_image_webp(image_object, base_width=1020):
 def rescale_image_gif(image_object, base_width=1020):
     image_object = Image.open(image_object)
     im_io = BytesIO()
-    
+
     if getattr(image_object, "is_animated", False):
         image_object.save(im_io, 'GIF', save_all=True)
     else:
@@ -76,8 +76,6 @@ def is_file_type_allowed(filename, image_only=False):
 
 
 def strip_image_meta(image_object, file_format):
-    image_object = Image.open(image_object)
-
     if file_format == 'GIF':
         im_io = BytesIO()
         if getattr(image_object, "is_animated", False):
@@ -86,6 +84,7 @@ def strip_image_meta(image_object, file_format):
             image_object.save(im_io, file_format)
         return im_io
 
+    image_object = ImageOps.exif_transpose(image_object)
     data = list(image_object.getdata())
     image_without_exif = Image.new(image_object.mode, image_object.size)
     image_without_exif.putdata(data)
@@ -95,37 +94,36 @@ def strip_image_meta(image_object, file_format):
     return im_io
 
 
-# TODO this whole file needs proper documentation, refactoring, and testing
-# TODO also add env variable to define which images sizes should be compressed
-# filetype argument can not be optional, otherwise this function will treat all images as if they were a jpeg
-# Because it's no longer optional, no reason to return it
-def handle_image(request, image_object, filetype):
+ALLOWED_IMAGE_FORMATS = {'JPEG': '.jpeg', 'PNG': '.png', 'WEBP': '.webp', 'GIF': '.gif'}
+
+
+def handle_image(request, image_object):
+    MAX_IMAGE_PIXELS = 15_000_000
+
     try:
-        Image.open(image_object).verify()
+        image_object.seek(0)
+        probe = Image.open(image_object)
+        file_format = probe.format
+        if probe.width * probe.height > MAX_IMAGE_PIXELS:
+            return None, None
+        probe.verify()
     except Exception:
-        return None
+        return None, None
 
-    file_format = None
-    if filetype == '.jpeg' or filetype == '.jpg':
-        file_format = 'JPEG'
-    elif filetype == '.png':
-        file_format = 'PNG'
-    elif filetype == '.webp':
-        file_format = 'WEBP'
-    elif filetype == '.gif':
-        file_format = 'GIF'
+    if file_format not in ALLOWED_IMAGE_FORMATS:
+        return None, None
 
-    if not file_format:
-        return image_object
+    extension = ALLOWED_IMAGE_FORMATS[file_format]
+    image_object.seek(0)
 
     if (image_object.size / 1000) > 500:  # if larger than 500 kb compress
         if file_format == 'JPEG':
-            return rescale_image_jpeg(image_object)
+            return rescale_image_jpeg(image_object), extension
         elif file_format == 'PNG':
-            return rescale_image_png(image_object)
+            return rescale_image_png(image_object), extension
         elif file_format == 'WEBP':
-            return rescale_image_webp(image_object)
+            return rescale_image_webp(image_object), extension
         elif file_format == 'GIF':
-            return rescale_image_gif(image_object)
-    
-    return strip_image_meta(image_object, file_format)
+            return rescale_image_gif(image_object), extension
+
+    return strip_image_meta(Image.open(image_object), file_format), extension
