@@ -1,0 +1,45 @@
+name: Dependency and image audit
+
+on:
+  pull_request:
+  push:
+    branches: [develop, 'codex/**']
+  schedule:
+    - cron: '15 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+      - run: npm audit
+        working-directory: vue3
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: docker build --pull -t tandoor:audit .
+      - name: Audit installed Python packages
+        run: |
+          docker run --rm --network none --entrypoint /opt/recipes/venv/bin/python tandoor:audit -m pip freeze --all > installed.txt
+          pipx run --spec pip-audit==2.10.1 pip-audit --disable-pip --no-deps -r installed.txt
+      - name: Scan image for high and critical vulnerabilities
+        if: success() || failure()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: tandoor:audit
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'

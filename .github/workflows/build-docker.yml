@@ -38,14 +38,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-          cache: yarn
-          cache-dependency-path: vue3/yarn.lock
+          cache: npm
+          cache-dependency-path: vue3/package-lock.json
       - name: Install dependencies
         working-directory: ./vue3
-        run: yarn install --frozen-lockfile
+        run: npm ci --ignore-scripts
       - name: Build dependencies
         working-directory: ./vue3
-        run: yarn build
+        run: npm run build
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4

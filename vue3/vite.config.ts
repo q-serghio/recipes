@@ -28,6 +28,7 @@ export default defineConfig(async ({command, mode, isSsrBuild, isPreview}) => {
             VitePWA({
                 //registerType: 'autoUpdate',
                 strategies: 'injectManifest',
+                injectManifest: { maximumFileSizeToCacheInBytes: 3 * 1024 * 1024 },
                 srcDir: 'src',
                 filename: 'service-worker.ts',
             })

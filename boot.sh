@@ -97,7 +97,7 @@ echo "Migrating database"
 python manage.py migrate
 
 if [ "${PLUGINS_BUILD}" -eq 1 ]; then
-    echo "Running yarn build at startup because PLUGINS_BUILD is enabled"
+    echo "Running npm run build at startup because PLUGINS_BUILD is enabled"
     python plugin.py
 fi
 

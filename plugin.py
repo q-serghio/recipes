@@ -16,6 +16,6 @@ if os.path.isdir(PLUGINS_DIRECTORY):
                 traceback.print_exc()
                 print(f'ERROR failed to link plugin {d}')
 
-subprocess.run(['npm', 'install', '--global', 'yarn'], shell=(os.name == 'nt'), cwd=os.path.join(BASE_DIR, 'vue3'))
-subprocess.run(['yarn', 'install'], shell=(os.name == 'nt'), cwd=os.path.join(BASE_DIR, 'vue3'))
-subprocess.run(['yarn', 'build'], shell=(os.name == 'nt'), cwd=os.path.join(BASE_DIR, 'vue3'))
+frontend = os.path.join(BASE_DIR, 'vue3')
+subprocess.run(['npm', 'ci', '--ignore-scripts'], check=True, shell=(os.name == 'nt'), cwd=frontend)
+subprocess.run(['npm', 'run', 'build'], check=True, shell=(os.name == 'nt'), cwd=frontend)

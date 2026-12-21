@@ -1,15 +1,14 @@
-FROM node:22-alpine3.23 AS frontend
+FROM node:24-alpine3.24 AS frontend
 
 WORKDIR /build
 
 # Match the official release workflow so a local Docker build contains the
 # production Vite bundle as well as the backend source.
-RUN corepack enable
-COPY vue3/package.json vue3/yarn.lock ./vue3/
-RUN cd vue3 && yarn install --frozen-lockfile
+COPY vue3/package.json vue3/package-lock.json ./vue3/
+RUN cd vue3 && npm ci --ignore-scripts
 COPY vue3 ./vue3
 COPY cookbook/locale ./cookbook/locale
-RUN cd vue3 && yarn build
+RUN cd vue3 && npm run build
 
 FROM python:3.14-alpine3.24
 
