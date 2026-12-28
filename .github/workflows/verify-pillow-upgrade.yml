@@ -6,7 +6,7 @@ on:
 
 jobs:
     build:
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         strategy:
             max-parallel: 4
             matrix:
@@ -17,7 +17,7 @@ jobs:
             - name: Install system dependencies
               run: |
                   sudo apt-get update
-                  sudo apt-get install -y build-essential cargo gettext libffi-dev libjpeg-dev libldap2-dev libpq-dev libsasl2-dev libssl-dev libwebp-dev libxml2-dev libxmlsec1-dev libxmlsec1-openssl libxslt1-dev pkg-config zlib1g-dev
+                  sudo apt-get install -y build-essential cargo gettext libffi-dev libjpeg-dev libldap2-dev libpq-dev libsasl2-dev libssl-dev libwebp-dev libxml2-dev libxmlsec1-dev libxmlsec1t64-openssl libxslt1-dev pkg-config zlib1g-dev
 
             # Setup python & dependencies
             - name: Set up Python ${{ matrix.python-version }}
